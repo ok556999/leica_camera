@@ -137,6 +137,85 @@ test("six faces can be framed", async ({ page }) => {
   expect(front.y).toBeGreaterThan(0.5);
 });
 
+test("top and bottom body corners are not a white halo", async ({ page }) => {
+  await ready(page);
+  for (const view of ["top", "bottom"]) {
+    const halo = await page.evaluate((name) => {
+      window.__viewer.snap(name);
+      const canvas = document.querySelector("#camera-view");
+      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+      const width = canvas.width;
+      const height = canvas.height;
+      const pixels = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const lumAt = (x, y) => {
+        const index = (y * width + x) * 4;
+        return (pixels[index] + pixels[index + 1] + pixels[index + 2]) / 3;
+      };
+      let x0 = width;
+      let x1 = 0;
+      let y0 = height;
+      let y1 = 0;
+      for (let y = 0; y < height; y += 2) {
+        for (let x = 0; x < width; x += 2) {
+          if (lumAt(x, y) < 100) {
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+          }
+        }
+      }
+      const widths = [];
+      for (let y = y0; y <= y1; y += 2) {
+        let left = -1;
+        let right = -1;
+        for (let x = x0; x <= x1; x += 2) {
+          if (lumAt(x, y) < 120) {
+            if (left < 0) left = x;
+            right = x;
+          }
+        }
+        widths.push(left < 0 ? 0 : right - left);
+      }
+      const widest = Math.max(...widths);
+      const bodyRows = [];
+      widths.forEach((rowWidth, index) => {
+        if (rowWidth > widest * 0.7) bodyRows.push(y0 + index * 2);
+      });
+      const by0 = bodyRows[0];
+      const by1 = bodyRows[bodyRows.length - 1];
+      const mid = Math.round((by0 + by1) / 2);
+      let bx0 = -1;
+      let bx1 = -1;
+      for (let x = 0; x < width; x += 1) {
+        if (lumAt(x, mid) < 120) {
+          if (bx0 < 0) bx0 = x;
+          bx1 = x;
+        }
+      }
+      const span = 36;
+      const patches = [
+        [by0, bx0],
+        [by0, bx1 - span],
+        [by1 - span, bx0],
+        [by1 - span, bx1 - span],
+      ];
+      let count = 0;
+      for (const [originY, originX] of patches) {
+        for (let y = originY; y < originY + span; y += 1) {
+          for (let x = originX; x < originX + span; x += 1) {
+            const lum = lumAt(x, y);
+            if (lum > 175 && lum < 216) count += 1;
+          }
+        }
+      }
+      return count;
+    }, view);
+    expect(halo, `${view} pale corner pixels`).toBeLessThan(24);
+  }
+});
+
 test("desktop and mobile layouts", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await ready(page);

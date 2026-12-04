@@ -85,11 +85,11 @@ void main() {
   vec4 sampleY = nrm.y >= 0.0 ? sTop : sBottom;
   vec4 sampleZ = nrm.z >= 0.0 ? sFront : sRear;
 
-  float ax = sampleX.a * weight.x;
-  float ay = sampleY.a * weight.y;
-  float az = sampleZ.a * weight.z;
+  float ax = sampleX.a >= 0.65 ? sampleX.a * weight.x : 0.0;
+  float ay = sampleY.a >= 0.65 ? sampleY.a * weight.y : 0.0;
+  float az = sampleZ.a >= 0.65 ? sampleZ.a * weight.z : 0.0;
   float sum = ax + ay + az;
-  if (sum < 0.08) discard;
+  if (sum < 0.2) discard;
   vec3 color = (sampleX.rgb * ax + sampleY.rgb * ay + sampleZ.rgb * az) / sum;
   gl_FragColor = vec4(color, 1.0);
 }
@@ -119,6 +119,7 @@ function makeTexture(canvas, renderer) {
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
+  texture.premultiplyAlpha = false;
   texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   texture.needsUpdate = true;
   return texture;
