@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leica 相機介紹</title>
+  <meta name="description" content="個人非官方的 Leica 相機介紹。本站與 Leica Camera AG 沒有從屬或合作關係。">
+  <link rel="stylesheet" href="./css/site.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.js",
+      "three/addons/": "./vendor/three/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <h1>Leica 相機介紹</h1>
+    <p class="disclaimer">這是個人非官方介紹，與 Leica Camera AG 沒有從屬或合作關係。</p>
+  </header>
+  <main class="layout">
+    <section class="stage" aria-label="相機預覽">
+      <p class="hint hint-motion">拖曳旋轉，捲動或雙指縮放。畫面會緩慢自轉，開始操作後即停止。</p>
+      <p class="hint hint-still">拖曳旋轉，捲動或雙指縮放。</p>
+      <p class="hint hint-fallback" hidden>此環境無法使用 WebGL，以下改以正面照片顯示。</p>
+      <div class="viewport">
+        <canvas id="camera-view"></canvas>
+        <figure id="fallback" hidden>
+          <img alt="">
+        </figure>
+      </div>
+    </section>
+    <article id="intro">
+      <h2 data-camera-name lang="en"></h2>
+      <h3>主要特點</h3>
+      <ul class="features" data-features lang="en"></ul>
+    </article>
+  </main>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

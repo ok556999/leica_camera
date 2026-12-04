@@ -1,0 +1,13 @@
+{
+  "name": "leica-camera",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 4173",
+    "test": "playwright test",
+    "test:intro": "node --test tests/intro.test.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.49.1"
+  }
+}
