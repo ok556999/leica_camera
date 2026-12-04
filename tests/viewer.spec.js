@@ -212,7 +212,68 @@ test("top and bottom body corners are not a white halo", async ({ page }) => {
       }
       return count;
     }, view);
-    expect(halo, `${view} pale corner pixels`).toBeLessThan(24);
+    // The rounded body edge is a few dozen mid-gray pixels. The rectangular
+    // studio halo this replaced was hundreds of pixels in the same patches.
+    expect(halo, `${view} pale corner pixels`).toBeLessThan(48);
+  }
+});
+
+test("marked top and bottom ends are not a rectangular fringe", async ({ page }) => {
+  await ready(page);
+  for (const view of ["top", "bottom"]) {
+    const slivers = await page.evaluate((name) => {
+      window.__viewer.snap(name);
+      const canvas = document.querySelector("#camera-view");
+      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+      const width = canvas.width;
+      const height = canvas.height;
+      const pixels = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const lumAt = (x, y) => {
+        const index = (y * width + x) * 4;
+        return (pixels[index] + pixels[index + 1] + pixels[index + 2]) / 3;
+      };
+      const rows = [];
+      for (let y = 0; y < height; y += 1) {
+        let left = -1;
+        let right = -1;
+        for (let x = 0; x < width; x += 1) {
+          if (lumAt(x, y) < 90) {
+            if (left < 0) left = x;
+            right = x;
+          }
+        }
+        if (right - left > 20) rows.push({ y, span: right - left });
+      }
+      const widest = Math.max(...rows.map((row) => row.span));
+      let count = 0;
+      for (const row of rows) {
+        if (row.span <= widest * 0.5) continue;
+        const xs = [];
+        for (let x = 0; x < width; x += 1) {
+          if (Math.abs(lumAt(x, row.y) - 222) > 28) xs.push(x);
+        }
+        if (xs.length < 5) continue;
+        const runs = [];
+        let start = xs[0];
+        let prev = xs[0];
+        for (let index = 1; index < xs.length; index += 1) {
+          if (xs[index] > prev + 2) {
+            runs.push(prev - start);
+            start = xs[index];
+          }
+          prev = xs[index];
+        }
+        runs.push(prev - start);
+        if (runs.length < 2) continue;
+        const longest = Math.max(...runs);
+        for (const span of runs) {
+          if (span < 8 && span < longest * 0.15) count += 1;
+        }
+      }
+      return count;
+    }, view);
+    expect(slivers, `${view} leftover rectangular slivers`).toBeLessThan(24);
   }
 });
 
