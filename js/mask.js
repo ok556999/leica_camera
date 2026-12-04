@@ -67,31 +67,38 @@ export function maskProduct(image) {
     }
   }
 
-  // The studio wash around the rounded corners is a wide band of near-gray,
-  // not a 3-pixel fringe. Grow through that band only.
-  for (let pass = 0; pass < 48; pass += 1) {
-    let grew = false;
-    const next = [];
-    for (let index = 0; index < count; index += 1) {
-      if (!background[index]) continue;
-      const x = index % width;
-      const y = (index - x) / width;
-      for (const [dx, dy] of NEIGHBORS) {
-        const nx = x + dx;
-        const ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-        const neighbor = ny * width + nx;
-        if (background[neighbor]) continue;
-        if (luminance(neighbor) < 178 || spread(neighbor) > 22) continue;
-        next.push(neighbor);
-      }
+  // Only the bright studio wash, and only a few pixels in from the white.
+  // The body silhouette is built from darker pixels than this, so the flood
+  // must not eat the gray lip or the edge of the base plate.
+  const distance = new Uint16Array(count);
+  const grow = new Int32Array(count);
+  let growHead = 0;
+  let growTail = 0;
+  for (let index = 0; index < count; index += 1) {
+    if (!background[index]) continue;
+    grow[growTail] = index;
+    growTail += 1;
+  }
+  const maxDistance = 8;
+  while (growHead < growTail) {
+    const index = grow[growHead];
+    growHead += 1;
+    const dist = distance[index];
+    if (dist >= maxDistance) continue;
+    const x = index % width;
+    const y = (index - x) / width;
+    for (const [dx, dy] of NEIGHBORS) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      const neighbor = ny * width + nx;
+      if (background[neighbor]) continue;
+      if (luminance(neighbor) < 186 || spread(neighbor) > 18) continue;
+      background[neighbor] = 1;
+      distance[neighbor] = dist + 1;
+      grow[growTail] = neighbor;
+      growTail += 1;
     }
-    for (const index of next) {
-      if (background[index]) continue;
-      background[index] = 1;
-      grew = true;
-    }
-    if (!grew) break;
   }
 
   for (let index = 0; index < count; index += 1) {

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { maskProduct } from "./mask.js";
+import { buildBodyGeometry } from "./body.js";
 
 const POSES = {
   front: { dir: [0, 0, 1], up: [0, 1, 0] },
@@ -85,9 +85,9 @@ void main() {
   vec4 sampleY = nrm.y >= 0.0 ? sTop : sBottom;
   vec4 sampleZ = nrm.z >= 0.0 ? sFront : sRear;
 
-  float ax = sampleX.a >= 0.65 ? sampleX.a * weight.x : 0.0;
-  float ay = sampleY.a >= 0.65 ? sampleY.a * weight.y : 0.0;
-  float az = sampleZ.a >= 0.65 ? sampleZ.a * weight.z : 0.0;
+  float ax = sampleX.a >= 0.82 ? sampleX.a * weight.x : 0.0;
+  float ay = sampleY.a >= 0.82 ? sampleY.a * weight.y : 0.0;
+  float az = sampleZ.a >= 0.82 ? sampleZ.a * weight.z : 0.0;
   float sum = ax + ay + az;
   if (sum < 0.2) discard;
   vec3 color = (sampleX.rgb * ax + sampleY.rgb * ay + sampleZ.rgb * az) / sum;
@@ -154,23 +154,18 @@ function buildUniforms(record, textures) {
   return uniforms;
 }
 
-function buildCameraMesh(record, material) {
+function buildCameraMesh(record, material, images) {
   const { model } = record;
   const width = model.width;
   const height = width * model.heightOverWidth;
   const depth = width * model.depthOverWidth;
-  const bodyDepth = depth * model.bodyDepthRatio;
   const lensLength = depth * model.lens.lengthRatio;
   const lensRadius = width * model.lens.radiusOverWidth;
   const lensX = (model.lens.u - 0.5) * width;
   const lensY = (model.lens.v - 0.5) * height;
 
   const group = new THREE.Group();
-  const body = new THREE.Mesh(
-    new RoundedBoxGeometry(width, height, bodyDepth, 3, model.cornerRadius),
-    material,
-  );
-  body.position.set(0, 0, -depth / 2 + bodyDepth / 2);
+  const body = new THREE.Mesh(buildBodyGeometry(record, images.top, images.bottom), material);
   group.add(body);
 
   const lens = new THREE.Mesh(
@@ -260,7 +255,7 @@ export async function mountViewer(canvas, record) {
     fragmentShader: FRAGMENT,
     side: THREE.FrontSide,
   });
-  const mesh = buildCameraMesh(record, material);
+  const mesh = buildCameraMesh(record, material, images);
   scene.add(mesh.group);
   uniforms.uBoxMin.value.copy(mesh.boxMin);
   uniforms.uBoxSize.value.copy(mesh.boxSize);
