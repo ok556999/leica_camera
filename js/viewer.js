@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { maskProduct } from "./mask.js";
 import { buildBodyGeometry } from "./body.js";
 
 const POSES = {
@@ -111,6 +110,65 @@ function loadImage(url) {
   });
 }
 
+// Keep every opaque pixel, including the pale strap-lug highlights on the
+// frame edge. Only the stored color of transparent texels is cleared, so
+// filtering cannot bleed a hidden RGB value back in.
+function prepareTexture(image) {
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  context.drawImage(image, 0, 0);
+  const imageData = context.getImageData(0, 0, width, height);
+  const data = imageData.data;
+  for (let index = 0; index < data.length; index += 4) {
+    if (data[index + 3] !== 0) continue;
+    data[index] = 0;
+    data[index + 1] = 0;
+    data[index + 2] = 0;
+  }
+  // The side walls sit a pixel or two outside a photo's opaque edge. Copy the
+  // nearest product pixel outward so that sliver stays the camera, not a hole.
+  // Opaque pixels, including the pale strap lugs, are left unchanged.
+  const source = new Uint8ClampedArray(data);
+  const radius = 3;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = (y * width + x) * 4;
+      if (source[index + 3] !== 0) continue;
+      let best = radius * radius + 1;
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      const y0 = Math.max(0, y - radius);
+      const y1 = Math.min(height - 1, y + radius);
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(width - 1, x + radius);
+      for (let ny = y0; ny <= y1; ny += 1) {
+        for (let nx = x0; nx <= x1; nx += 1) {
+          const neighbor = (ny * width + nx) * 4;
+          if (source[neighbor + 3] === 0) continue;
+          const distance = (nx - x) * (nx - x) + (ny - y) * (ny - y);
+          if (distance >= best) continue;
+          best = distance;
+          red = source[neighbor];
+          green = source[neighbor + 1];
+          blue = source[neighbor + 2];
+        }
+      }
+      if (best > radius * radius) continue;
+      data[index] = red;
+      data[index + 1] = green;
+      data[index + 2] = blue;
+      data[index + 3] = 255;
+    }
+  }
+  context.putImageData(imageData, 0, 0);
+  return canvas;
+}
+
 function makeTexture(canvas, renderer) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.LinearSRGBColorSpace;
@@ -214,7 +272,7 @@ export async function mountViewer(canvas, record) {
   }
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   const clear = new THREE.Color();
-  clear.setRGB(0xe5 / 255, 0xe0 / 255, 0xd6 / 255, THREE.LinearSRGBColorSpace);
+  clear.setRGB(1, 1, 1, THREE.LinearSRGBColorSpace);
   renderer.setClearColor(clear, 1);
 
   const scene = new THREE.Scene();
@@ -245,7 +303,7 @@ export async function mountViewer(canvas, record) {
   );
   const textures = {};
   for (const key of VIEW_KEYS) {
-    textures[key] = makeTexture(maskProduct(images[key]), renderer);
+    textures[key] = makeTexture(prepareTexture(images[key]), renderer);
   }
 
   const uniforms = buildUniforms(record, textures);
