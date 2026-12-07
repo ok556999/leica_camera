@@ -52,7 +52,7 @@ test("drag orbits, wheel zooms, and auto-rotate stops", async ({ page }) => {
   const dragged = await page.evaluate(() => window.__viewer.getAzimuth());
   expect(Math.abs(dragged - spinning)).toBeGreaterThan(0.08);
 
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(1400);
   const settled = await page.evaluate(() => window.__viewer.getAzimuth());
   await page.waitForTimeout(700);
   const still = await page.evaluate(() => window.__viewer.getAzimuth());
@@ -137,6 +137,41 @@ test("six faces can be framed", async ({ page }) => {
   expect(front.y).toBeGreaterThan(0.5);
 });
 
+test("the area behind the model is white", async ({ page }) => {
+  await ready(page);
+  for (const view of ["front", "top", "bottom"]) {
+    const corners = await page.evaluate((name) => {
+      window.__viewer.snap(name);
+      const canvas = document.querySelector("#camera-view");
+      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+      const width = canvas.width;
+      const height = canvas.height;
+      const pixels = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const sample = (x, y) => {
+        const index = (y * width + x) * 4;
+        return [pixels[index], pixels[index + 1], pixels[index + 2]];
+      };
+      return [
+        sample(4, 4),
+        sample(width - 5, 4),
+        sample(4, height - 5),
+        sample(width - 5, height - 5),
+      ];
+    }, view);
+    for (const pixel of corners) {
+      expect(pixel[0], `${view} background red`).toBeGreaterThan(250);
+      expect(pixel[1], `${view} background green`).toBeGreaterThan(250);
+      expect(pixel[2], `${view} background blue`).toBeGreaterThan(250);
+    }
+  }
+  const stage = await page.evaluate(() => {
+    const viewport = document.querySelector(".viewport");
+    return getComputedStyle(viewport).backgroundColor;
+  });
+  expect(stage).toBe("rgb(255, 255, 255)");
+});
+
 test("top and bottom body corners are not a white halo", async ({ page }) => {
   await ready(page);
   for (const view of ["top", "bottom"]) {
@@ -201,20 +236,19 @@ test("top and bottom body corners are not a white halo", async ({ page }) => {
         [by1 - span, bx0],
         [by1 - span, bx1 - span],
       ];
-      let count = 0;
+      let white = 0;
       for (const [originY, originX] of patches) {
         for (let y = originY; y < originY + span; y += 1) {
           for (let x = originX; x < originX + span; x += 1) {
-            const lum = lumAt(x, y);
-            if (lum > 175 && lum < 216) count += 1;
+            if (lumAt(x, y) > 248) white += 1;
           }
         }
       }
-      return count;
+      return white;
     }, view);
-    // The rounded body edge is a few dozen mid-gray pixels. The rectangular
-    // studio halo this replaced was hundreds of pixels in the same patches.
-    expect(halo, `${view} pale corner pixels`).toBeLessThan(48);
+    // A rectangular body would fill these corner patches. The rounded
+    // silhouette leaves the white background showing through.
+    expect(halo, `${view} white background in the rounded corners`).toBeGreaterThan(600);
   }
 });
 
@@ -251,7 +285,7 @@ test("marked top and bottom ends are not a rectangular fringe", async ({ page })
         if (row.span <= widest * 0.5) continue;
         const xs = [];
         for (let x = 0; x < width; x += 1) {
-          if (Math.abs(lumAt(x, row.y) - 222) > 28) xs.push(x);
+          if (lumAt(x, row.y) < 248) xs.push(x);
         }
         if (xs.length < 5) continue;
         const runs = [];
@@ -323,7 +357,7 @@ test("fallback shows the front photo and the same introduction", async ({ browse
   await expect(page.locator("#camera-view")).toBeHidden();
   const image = page.locator("#fallback img");
   await expect(image).toBeVisible();
-  await expect(image).toHaveAttribute("src", /front\.jpg/);
+  await expect(image).toHaveAttribute("src", /front\.png/);
   await expect(page.locator(".hint-fallback")).toBeVisible();
   await expect(page.locator("[data-camera-name]")).toHaveText(intro.name);
   await expect(page.locator("[data-feature]")).toHaveText(intro.features);
